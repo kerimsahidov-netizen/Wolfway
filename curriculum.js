@@ -1,3 +1,8 @@
+import {additions,makeTopics,topicMaterial} from './course-content.js';
+import {legacyMaterials} from './legacy-course-content.js';
+import {foundationsAdditions} from './foundations-course-content.js';
+import {advancedAdditions} from './advanced-course-content.js';
+
 const lesson=(title,subtitle,words)=>({title,subtitle,words:words.map(([en,ru,pron])=>({en,ru,pron}))});
 export const levels=[
 {id:'A0',name:'С нуля',description:'Буквы, первые слова и простые фразы',place:'Лес первых открытий',lessons:[
@@ -15,3 +20,28 @@ lesson('Давай знакомиться','Твои первые предлож
 {id:'B2',name:'Выше среднего',description:'Аргументы и оттенки смысла',place:'Перевал идей',lessons:[lesson('Сила аргумента','Свяжи свои мысли',[['Nevertheless','Тем не менее'],['Furthermore','Более того'],['On the other hand','С другой стороны']]),lesson('Рабочие встречи','Обсуждай решения',[['Let us weigh the options','Давайте взвесим варианты'],['We need to meet the deadline','Нам нужно уложиться в срок'],['Could you elaborate?','Не могли бы вы пояснить подробнее?']]),lesson('Фразовые глаголы','Понимай естественную речь',[['Put off','Откладывать'],['Come up with','Придумать'],['Look into','Изучить вопрос']])]},
 {id:'C1',name:'Продвинутый',description:'Точность и естественность речи',place:'Вершина свободы',lessons:[lesson('Точный смысл','Подбирай выражения',[['A subtle distinction','Тонкое различие'],['A compelling argument','Убедительный аргумент'],['An underlying assumption','Лежащее в основе предположение']]),lesson('Идиомы','Читай между строк',[['A blessing in disguise','Нет худа без добра'],['The tip of the iceberg','Верхушка айсберга'],['To take it for granted','Принимать это как должное']]),lesson('Академическая речь','Формулируй выводы',[['The evidence suggests','Данные позволяют предположить'],['It remains to be seen','Это ещё предстоит выяснить'],['To a certain extent','В определённой степени']])]}];
 export const getLevel=id=>levels.find(l=>l.id===id)||levels[0];
+
+function lessonSteps({rule,words,practice}){
+ const translations=[...new Set(words.map(word=>word.ru))];
+ return [
+  {type:'rule'},
+  ...words.map(word=>({type:'word',word})),
+  ...words.map(word=>({
+   type:'translation',
+   prompt:word.en,
+   options:[word.ru,...translations.filter(translation=>translation!==word.ru).slice(0,2)],
+   answer:word.ru,
+  })),
+  ...practice,
+ ];
+}
+
+for(const level of levels){
+ level.lessons.forEach((lesson,index)=>Object.assign(lesson,topicMaterial(legacyMaterials[level.id][index])));
+ level.lessons.push(...makeTopics([
+  ...additions[level.id]||[],
+  ...foundationsAdditions[level.id]||[],
+  ...advancedAdditions[level.id]||[],
+ ]));
+ for(const lesson of level.lessons) lesson.steps=lessonSteps(lesson);
+}

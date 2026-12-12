@@ -3,7 +3,10 @@ import {readFile} from 'node:fs/promises';
 import {fileURLToPath,pathToFileURL} from 'node:url';
 import {getLevel} from './curriculum.js';
 const root = new URL('./', import.meta.url);
-const allowed = {'/':'index.html','/index.html':'index.html','/app.js':'app.js','/lumi.js':'lumi.js','/style.css':'style.css','/lumi.css':'lumi.css','/curriculum.js':'curriculum.js','/wolf.svg':'wolf.svg'};
+const allowed = new Set([
+ 'index.html','app.js','lumi.js','style.css','lesson.css','lumi.css','wolf.svg','curriculum.js',
+ 'course-content.js','legacy-course-content.js','foundations-course-content.js','advanced-course-content.js',
+]);
 const json=(res,status,data)=>{res.writeHead(status,{'Content-Type':'application/json; charset=utf-8','Cache-Control':'no-store'});res.end(JSON.stringify(data));};
 const providerErrors=new Map([
  ['email_unverified','Подтверди почту в аккаунте Zukko и попробуй снова.'],
@@ -24,6 +27,12 @@ async function providerError(response){
  const detail=await response.json().catch(()=>null);
  const code=detail?.error?.code??detail?.code;
  return providerErrors.get(code)??providerStatusErrors[response.status]??'Zukko временно не отвечает. Попробуй ещё раз.';
+}
+function lessonGuidance(level,location){
+ if(!Number.isInteger(location.index)||!Number.isInteger(location.step)) return null;
+ const lesson=level.lessons[location.index],step=lesson?.steps[location.step];
+ if(!step) return null;
+ return {title:lesson.title,rule:lesson.rule,step};
 }
 export function createApp({apiKey=process.env.ZUKKO_API_KEY,model=process.env.LUMI_MODEL||'gpt-6-luna',fetchImpl=fetch}={}) {
  let busy=false,requests=[];
@@ -47,12 +56,15 @@ export function createApp({apiKey=process.env.ZUKKO_API_KEY,model=process.env.LU
      return !message||!['user','assistant'].includes(message.role)||typeof message.content!=='string'||!message.content.trim()||message.content.length>limit;
     });
     if(invalidMessage) return json(res,400,invalidChat);
+    const level=getLevel(input.level);
+    const studyContext=input.lesson==null?null:lessonGuidance(level,input.lesson);
+    if(input.lesson!=null&&(!studyContext||input.level!==level.id)) return json(res,400,{error:'Не удалось определить текущий шаг урока. Открой чат ещё раз из урока.'});
+    const lessonPrompt=studyContext?' Помоги с текущим шагом. В упражнении сначала подскажи правило или ход рассуждений. Учебный материал: '+JSON.stringify(studyContext):'';
     requests=requests.filter(t=>Date.now()-t<60000);
     if(busy||requests.length>=10) return json(res,429,{error:'Луми занят. Подожди немного и попробуй снова.'});
     busy=true;requests.push(Date.now());
     try {
-     const level=getLevel(input.level);
-     const response=await fetchImpl('https://api.zukko.pro/v1/chat/completions',{method:'POST',headers:{Authorization:`Bearer ${apiKey}`,'Content-Type':'application/json'},body:JSON.stringify({model,max_tokens:900,messages:[{role:'system',content:`Ты Луми, дружелюбный волк и преподаватель английского в Wolfway. Уровень ученика: ${level.id} (${level.name}); A0 означает обучение с нуля. Объясняй по-русски кратко и понятно, давай английские примеры с переводом, мягко исправляй ошибки. Помогай с английским и учебой, при посторонних вопросах мягко возвращай к английскому. Не утверждай, что изменил уровень, профиль или прогресс: у тебя нет таких инструментов. Не запрашивай ключи и пароли. Используй обычный текст. Заканчивай небольшим упражнением, если уместно.`},...messages.map(m=>({role:m.role,content:m.content}))]}),signal:AbortSignal.timeout(60000)});
+     const response=await fetchImpl('https://api.zukko.pro/v1/chat/completions',{method:'POST',headers:{Authorization:`Bearer ${apiKey}`,'Content-Type':'application/json'},body:JSON.stringify({model,max_tokens:900,messages:[{role:'system',content:`Ты Луми, дружелюбный волк и преподаватель английского в Wolfway. Уровень ученика: ${level.id} (${level.name}); A0 означает обучение с нуля. Объясняй по-русски кратко и понятно, давай английские примеры с переводом, мягко исправляй ошибки. Помогай с английским и учебой, при посторонних вопросах мягко возвращай к английскому. Не утверждай, что изменил уровень, профиль или прогресс: у тебя нет таких инструментов. Не запрашивай ключи и пароли. Используй обычный текст. Заканчивай небольшим упражнением, если уместно.${lessonPrompt}`},...messages.map(m=>({role:m.role,content:m.content}))]}),signal:AbortSignal.timeout(60000)});
      if(!response.ok) return json(res,502,{error:await providerError(response)});
      const data=await response.json();const content=data.choices?.[0]?.message?.content;
      const reply=typeof content==='string'?content.trim():'';
@@ -63,7 +75,7 @@ export function createApp({apiKey=process.env.ZUKKO_API_KEY,model=process.env.LU
     return;
    }
    if(!['GET','HEAD'].includes(req.method)) return json(res,405,{error:'Метод не поддерживается.'});
-   const name=allowed[path];if(!name){res.writeHead(404);res.end('Not found');return;}
+   const name=path==='/'?'index.html':path.slice(1);if(!allowed.has(name)){res.writeHead(404);res.end('Not found');return;}
    const body=await readFile(new URL(name,root));res.setHeader('X-Content-Type-Options','nosniff');
    res.setHeader('Content-Type',name.endsWith('.html')?'text/html; charset=utf-8':name.endsWith('.css')?'text/css':name.endsWith('.svg')?'image/svg+xml':'text/javascript');res.end(req.method==='HEAD'?undefined:body);
   }catch{if(!res.headersSent)json(res,500,{error:'Не удалось обработать запрос.'});else res.end();}

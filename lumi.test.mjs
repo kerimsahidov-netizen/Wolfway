@@ -19,6 +19,41 @@ test('Lumi forwards level and history, keeps key server side and returns text',a
  assert.equal(call.url,'https://api.zukko.pro/v1/chat/completions');assert.equal(call.options.headers.Authorization,'Bearer test-only-key');
  const payload=JSON.parse(call.options.body);assert.match(payload.messages[0].content,/A0/);assert.deepEqual(payload.messages[1],question.messages[0]);assert.equal(payload.temperature,undefined);
 });
+test('lesson prompts use canonical material for the requested stage and reject invalid locations',async t=>{
+ const sent=[];
+ const {post}=await fixture(t,{fetchImpl:async(_url,options)=>{
+  sent.push(JSON.parse(options.body).messages[0].content);
+  return Response.json({choices:[{message:{content:'Подумай о порядке слов.'}}]});
+ }});
+ const sample={...question,level:'A2'};
+ for(const [level,location] of [
+  ['A2',{index:999,step:0}],
+  ['A2',{index:3,step:-1}],
+  ['A2',{index:3,step:999}],
+  ['other',{index:0,step:0}],
+ ]){
+  assert.equal((await post({...sample,level,lesson:location})).status,400);
+ }
+ assert.equal(sent.length,0);
+ const lesson=getLevel('A2').lessons[3];
+ for(const type of ['rule','word','translation','choice','order']){
+  const step=lesson.steps.findIndex(candidate=>candidate.type===type);
+  assert.equal((await post({...sample,lesson:{index:3,step,title:'client supplied title'}})).status,200);
+  const payload=sent.at(-1);
+  const context=JSON.parse(payload.split('Учебный материал: ')[1]);
+  assert.deepEqual(context,{title:lesson.title,rule:lesson.rule,step:lesson.steps[step]});
+  assert.doesNotMatch(payload,/client supplied title/);
+ }
+});
+test('the browser can fetch every module loaded by the lesson catalog',async t=>{
+ const {url}=await fixture(t);
+ for(const file of ['app.js','curriculum.js','course-content.js','legacy-course-content.js','foundations-course-content.js','advanced-course-content.js','lesson.css']){
+  const response=await fetch(url+'/'+file);
+  assert.equal(response.status,200,file);
+  assert.match(response.headers.get('Content-Type'),file.endsWith('.css')?/text\/css/:/javascript/);
+  await response.body.cancel();
+ }
+});
 test('trims provider replies before capping them so they remain usable as history',async t=>{
  const {post}=await fixture(t,{fetchImpl:async()=>Response.json({choices:[{message:{content:' '.repeat(12000)+'Hello!\n'}}]})});
  const first=await post(question);
@@ -53,27 +88,121 @@ test('rejects turns beyond the disclosed history and question limits',async t=>{
  ]) assert.equal((await post({level:'A0',messages})).status,400);
  assert.equal(called,false);
 });
-test('new conversation clears the draft retained after a failed question',async()=>{
+function bootChat(fetchImpl){
  const elements=new Map();
  const querySelector=selector=>{
-  if(!elements.has(selector))elements.set(selector,{querySelector,append(){},replaceChildren(){}});
+  if(!elements.has(selector)) elements.set(selector,{
+   querySelector,children:[],
+   append(child){this.children.push(child);},
+   replaceChildren(){this.children=[];},
+   focus(){},
+  });
   return elements.get(selector);
  };
+ const launcher={setAttribute(){}};
+ const dialog={querySelector,setAttribute(){},showModal(){this.open=true;},close(){this.open=false;}};
+ let click;
  const context=vm.createContext({getLevel,AbortSignal,
-  document:{querySelector,body:{append(){}},createElement:()=>({querySelector,setAttribute(){},remove(){}})},
-  fetch:async()=>Response.json({error:'Попробуй ещё раз.'},{status:502}),
+  document:{
+   addEventListener(_type,listener){click=listener;},
+   querySelector,body:{append(){}},
+   createElement:tag=>tag==='button'?launcher:tag==='dialog'?dialog:{},
+  },
+  fetch:fetchImpl,
  });
  const script=readFileSync(new URL('./lumi.js',import.meta.url),'utf8').replace(/^import[^\n]+\n/,'');
  vm.runInContext(script,context);
- querySelector('#main').dataset={level:'A0'};
- const input=querySelector('textarea');
- input.value='Как сказать привет?';
- await querySelector('form').onsubmit({preventDefault(){}});
- assert.equal(input.value,'Как сказать привет?');
- assert.equal(querySelector('.lumi-error').textContent,'Попробуй ещё раз.');
- querySelector('[type=button]').onclick();
+ querySelector('#main').dataset={level:'A2'};
+ return {
+  querySelector,dialog,
+  openLesson(index,step){
+   click({target:{closest:()=>({dataset:{level:'A2',index:String(index),step:String(step)}})}});
+  },
+  openGeneral:()=>launcher.onclick(),
+  typeDraft(value){
+   const input=querySelector('textarea');input.value=value;input.oninput();
+  },
+  submit:()=>querySelector('form').onsubmit({preventDefault(){}}),
+  messages:()=>querySelector('.lumi-messages').children.map(child=>child.textContent),
+ };
+}
+test('a failed question and its draft stay on the original step until cleared',async()=>{
+ const chat=bootChat(async()=>Response.json({error:'Попробуй ещё раз.'},{status:502}));
+ const input=chat.querySelector('textarea');
+ const error=chat.querySelector('.lumi-error');
+ chat.openLesson(3,0);
+ chat.typeDraft('Как сказать привет?');
+ await chat.submit();
+ chat.dialog.close();
+ chat.openLesson(3,1);
  assert.equal(input.value,'');
- assert.equal(querySelector('.lumi-error').textContent,'');
+ assert.equal(error.textContent,'');
+ chat.dialog.close();
+ chat.openLesson(3,0);
+ assert.equal(input.value,'Как сказать привет?');
+ assert.equal(error.textContent,'Попробуй ещё раз.');
+ chat.querySelector('[type=button]').onclick();
+ assert.equal(input.value,'');
+ assert.equal(error.textContent,'');
+});
+test('lesson chat keeps pending turns, drafts and history on their exact steps',async()=>{
+ const requests=[];
+ let answer;
+ const chat=bootChat(async(_url,{body})=>{
+  requests.push(JSON.parse(body));
+  if(requests.length===1) return new Promise(resolve=>{answer=resolve;});
+  return Response.json({reply:'Второй ответ.'});
+ });
+ chat.openLesson(3,2);
+ chat.typeDraft('Что это значит?');
+ const pending=chat.submit();
+ assert.deepEqual(requests[0].lesson,{index:3,step:2});
+ const input=chat.querySelector('textarea');
+ const send=chat.querySelector('[type=submit]');
+ assert.equal(input.disabled,true);
+ assert.deepEqual(chat.messages().slice(1),['Что это значит?']);
+ chat.dialog.close();
+ chat.openLesson(3,3);
+ assert.match(chat.querySelector('.lumi-context').textContent,/шаг 4/);
+ assert.equal(input.value,'');
+ assert.equal(input.disabled,false);
+ assert.equal(send.disabled,true);
+ assert.notEqual(send.textContent,'Луми думает…');
+ assert.equal(chat.messages().length,1);
+ chat.typeDraft('Мой следующий вопрос');
+ chat.dialog.close();
+ chat.openLesson(4,1);
+ assert.match(chat.querySelector('.lumi-context').textContent,/Past Simple: неправильные глаголы.*шаг 2/);
+ assert.equal(input.value,'');
+ chat.typeDraft('Черновик другого урока');
+ chat.dialog.close();
+ chat.openLesson(3,3);
+ assert.equal(input.value,'Мой следующий вопрос');
+ answer(Response.json({reply:'Пояснение к этому слову.'}));
+ await pending;
+ assert.equal(input.value,'Мой следующий вопрос');
+ assert.equal(chat.messages().length,1);
+ chat.dialog.close();
+ chat.openLesson(3,2);
+ assert.deepEqual(chat.messages().slice(1),['Что это значит?','Пояснение к этому слову.']);
+ chat.typeDraft('А можешь привести пример?');
+ await chat.submit();
+ assert.deepEqual(requests[1].lesson,{index:3,step:2});
+ assert.equal(requests[1].messages.length,3);
+ chat.dialog.close();
+ chat.openLesson(3,3);
+ await chat.submit();
+ assert.deepEqual(requests[2].lesson,{index:3,step:3});
+ assert.deepEqual(requests[2].messages,[{role:'user',content:'Мой следующий вопрос'}]);
+ chat.dialog.close();
+ chat.openGeneral();
+ chat.typeDraft('Вопрос из общего чата');
+ await chat.submit();
+ assert.equal(requests[3].lesson,undefined);
+ assert.deepEqual(requests[3].messages,[{role:'user',content:'Вопрос из общего чата'}]);
+ chat.dialog.close();
+ chat.openLesson(4,1);
+ assert.equal(input.value,'Черновик другого урока');
 });
 test('missing credentials fail clearly without calling provider',async t=>{
  const {post}=await fixture(t,{apiKey:'',fetchImpl:()=>{throw Error('must not call');}});

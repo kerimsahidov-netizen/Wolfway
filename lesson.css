@@ -1,0 +1,22 @@
+.modal-top{gap:10px}
+.modal-top>span{flex:1}
+.lesson-help{flex-shrink:0;border:1px solid #718969;border-radius:8px;background:#edf2e5;color:#233e34;padding:8px 10px;font-size:12px;min-height:44px}
+.lesson-rule{text-align:left;padding:16px;background:#edf2e5;border-radius:12px;margin:0 0 24px;font-size:14px;line-height:1.7}
+.lesson-rule>p{margin:0}
+.lesson-examples{display:grid;gap:12px;list-style:none;padding:0;margin:16px 0 0}
+.lesson-examples>li{border-left:2px solid #718969;padding-left:12px}
+.lesson-examples span{display:block;color:#405547}
+.exercise-prompt{margin:0 0 16px;font-size:16px;line-height:1.6}
+.word-order,.word-bank{display:flex;flex-wrap:wrap;gap:8px;align-items:center;text-align:left}
+.word-order{min-height:68px;padding:10px;border:1px dashed #718969;border-radius:12px;background:#f3f5ec}
+.word-order span{font-size:13px;color:#405547}
+.word-bank{margin:12px 0 16px}
+.word-order button,.word-bank button{color:#233e34;background:white;border:1px solid #aeb9a3;border-radius:8px;min-height:44px;padding:8px 12px;font-size:14px}
+.word-order button{background:#e3ebd8}
+.word-bank button:disabled{opacity:.42}
+.lesson-body .feedback p{margin:0 0 8px}
+.lesson-body .primary.wide{margin-top:12px}
+@media(max-width:420px){
+ .modal-top{gap:6px}
+ .lesson-help{padding-inline:7px;max-width:81px}
+}
