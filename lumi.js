@@ -2,7 +2,7 @@ import {getLevel} from './curriculum.js';
 
 const launcher=document.createElement('button');
 launcher.className='lumi-launcher';
-launcher.innerHTML='<img src="/wolf.svg" alt=""> Спросить Луми';
+launcher.innerHTML='<img src="wolf.svg" alt=""> Спросить Луми';
 launcher.setAttribute('aria-haspopup','dialog');
 document.body.append(launcher);
 
