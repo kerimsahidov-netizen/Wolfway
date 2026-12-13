@@ -11,15 +11,19 @@ const bar = (p) => `<div class="progress-track"><span style="width:${p}%"></span
 
 export function moduleTrail(level, completed, next, row) {
   const done = new Set(completed);
-  return level.modules
+  return (level.modules || level.units)
     .map(({ id, title, start, count }) => {
       const end = start + count,
         current = next >= start && next < end;
       const indexes = Array.from({ length: count }, (_, i) => start + i);
       const n = indexes.filter((i) => done.has(i)).length,
-        p = (n / count) * 100;
+        p = Math.round((n / count) * 100);
       const label = n === count ? 'Пройден' : current ? 'На пути' : n ? 'Начат' : 'Закрыт';
       const checkpoint = (at) => {
+        if (!level.modules)
+          return at === end && n === count
+            ? `<div class="checkpoint">${action('unit-' + id, 'Повторить модуль · ' + count + ' заданий')}</div>`
+            : '';
         if (!indexes.slice(0, at - start).every((i) => done.has(i))) return '';
         return `<div class="checkpoint">${action('five-' + at, 'Повторить уроки ' + (at - 4) + '–' + at)}
         ${at === level.lessons.length / 2 && (next >= level.lessons.length / 2 || next < 0) ? action('half', 'Середина курса · 18 заданий') : ''}
@@ -29,7 +33,7 @@ export function moduleTrail(level, completed, next, row) {
       <summary><span class="unit-no">${String(id).padStart(2, '0')}</span>
         <span class="unit-main"><strong>${title}</strong><small>${label} · ${n} из ${count} уроков</small>${bar(p)}</span>
         <b>${p}%</b><span class="chevron">⌄</span></summary>
-      <div class="trail">${indexes.map((i) => row(level.lessons[i], i) + ((i + 1) % 5 === 0 ? checkpoint(i + 1) : '')).join('')}</div>
+      <div class="trail">${indexes.map((i) => row(level.lessons[i], i) + ((i + 1) % 5 === 0 || i + 1 === end ? checkpoint(i + 1) : '')).join('')}</div>
     </details>`;
     })
     .join('');

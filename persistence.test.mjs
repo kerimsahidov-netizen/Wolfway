@@ -126,7 +126,7 @@ test('a stale tab saving its profile preserves stages completed in another tab',
 });
 
 test('all routes retain their expected depth and every lesson can be completed through the exercise buttons',()=>{
-  const minimums={A0:20,A1:180,A2:30,B1:30,B2:20,C1:20};
+  const minimums={A0:120,A1:180,A2:130,B1:130,B2:123,C1:123,C2:120};
   for(const level of levels){
     assert.ok(level.lessons.length>=minimums[level.id]);
     const app=boot({storage:{value:{level:level.id,onboarded:true,completed:{}}}});
@@ -172,7 +172,7 @@ test('all routes retain their expected depth and every lesson can be completed t
 test('existing A2 progress unlocks lesson four, while a wrong gap answer keeps the learner on the exercise',()=>{
   const app=boot({storage:{value:{level:'A2',onboarded:true,completed:{A2:[0,1,2]}}}});
   const markup=()=>app.node('#modal').innerHTML;
-  assert.match(app.node('#app').innerHTML,/3 из 30 пройдено/);
+  assert.match(app.node('#app').innerHTML,/3 из 130 пройдено/);
   app.node('#continue').handlers.click();
   assert.match(markup(),/Past Simple: правильные глаголы/);
   const lesson=getLevel('A2').lessons[3];
@@ -343,4 +343,26 @@ test('daily five counts activity once and awards no route credit',()=>{
  assert.equal(storage.value.practice.days.length,1);
  assert.equal(storage.value.practice.daily,storage.value.practice.days[0]);
  assert.equal(app.run('total()'),0);
+});
+
+test('C2 daily reviews prioritise actual mistakes and do not move the learner on the map',()=>{
+ const storage={value:{level:'C2',onboarded:true,routeVersion:2,completed:{C2:[0]},missed:{'C2:0:4':true}}};
+ const app=boot({storage});
+ app.run("startStudy('daily')");
+ assert.equal(app.run('session.level'),'C2');
+ assert.equal(app.run('session.ids.length'),5);
+ assert.equal(app.run('currentTask().position'),4);
+ for(let i=0;i<5;i++){
+  const step=app.run('currentTask().step');
+  if(step.type==='order')selectSentence(app,step.answer);
+  else{
+   const index=Array.from(app.run('session.options')).indexOf(step.answer);
+   app.node('[data-answer="'+index+'"]').onclick();
+  }
+  app.node('#next').onclick();app.node('#next').onclick();
+ }
+ assert.deepEqual(storage.value.missed,{});
+ assert.deepEqual(storage.value.completed.C2,[0]);
+ app.run("startStudy('unit-1')");
+ assert.equal(app.run('session.ids.length'),10);
 });

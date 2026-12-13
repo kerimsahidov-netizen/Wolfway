@@ -4,7 +4,7 @@ import {fileURLToPath,pathToFileURL} from 'node:url';
 import {getLevel} from './curriculum.js';
 const root = new URL('./', import.meta.url);
 const allowed = new Set([
- 'practice.js','practice-core.js','practice-data.js','practice.css','camp.svg','a1-data.js','a1-scenes.js','a1.js','a1-sounds.js','study-view.js','assessment.js','study.css','index.html','app.js','lumi.js','style.css','lesson.css','lumi.css','wolf.svg','curriculum.js',
+ 'accounts.js','account.css','routes.js','tracks.js','practice.js','practice-core.js','practice-data.js','practice.css','camp.svg','a1-data.js','a1-scenes.js','a1.js','a1-sounds.js','study-view.js','assessment.js','study.css','index.html','app.js','lumi.js','style.css','lesson.css','lumi.css','wolf.svg','curriculum.js',
  'course-content.js','legacy-course-content.js','foundations-course-content.js','advanced-course-content.js',
 ]);
 const json=(res,status,data)=>{res.writeHead(status,{'Content-Type':'application/json; charset=utf-8','Cache-Control':'no-store'});res.end(JSON.stringify(data));};
@@ -46,6 +46,10 @@ export function createApp({apiKey=process.env.ZUKKO_API_KEY,model=process.env.LU
    const hosts=[`localhost:${req.socket.localPort}`,`127.0.0.1:${req.socket.localPort}`];
    if(!hosts.includes(req.headers.host)) return json(res,403,{error:'Недопустимый адрес сервера.'});
    const path=new URL(req.url,'http://localhost').pathname;
+   if(path.startsWith('/api/account/')){
+    const {serveAccounts}=await import('./cloud/local.mjs');
+    return await serveAccounts(req,res,path);
+   }
    if(path==='/api/lumi') {
     if(req.method!=='POST') return json(res,405,{error:'Используй POST.'});
     if(req.headers.origin!==`http://${req.headers.host}`||req.headers['content-type']?.split(';')[0]!=='application/json') return json(res,403,{error:'Запрос разрешён только из Wolfway.'});

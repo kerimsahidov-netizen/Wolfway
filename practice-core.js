@@ -1,8 +1,8 @@
 import { stories, traps } from './practice-data.js';
 
-export function makeCatalog(level) {
+export function makeCatalog(level, levels = [level]) {
   const entries = new Map();
-  for (const l of level.lessons) {
+  for (const l of levels.flatMap((course) => course.lessons)) {
     for (const [kind, items] of [
       ['w', l.words],
       ['e', l.rule.examples],

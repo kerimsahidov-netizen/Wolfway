@@ -23,13 +23,23 @@ const btn = (action, text, kind = '') =>
 const localize = (en, ru) =>
   `<p class="speech" lang="en">${en}</p><details class="translate"><summary>Показать перевод</summary><p>${ru}</p></details>`;
 
-export function createPractice({ level, state, save, dialog, esc, shuffle, render, isPractice }) {
-  const catalog = makeCatalog(level),
+export function createPractice({
+  level,
+  levels = [level],
+  state,
+  save,
+  dialog,
+  esc,
+  shuffle,
+  render,
+  isPractice,
+}) {
+  const catalog = makeCatalog(level, levels),
     all = [...catalog.values()];
   const data = (state.practice = restorePractice(state.practice, catalog));
   let release = () => {},
     refresh = null;
-  const find = (selector) => dialog.querySelector(selector);
+  const find = (selector) => dialog.querySelector?.(selector);
   const completed = (kind) => data.badges.filter((id) => id.startsWith(kind + '-')).length;
   function commit() {
     if (!save()) {
@@ -91,29 +101,34 @@ export function createPractice({ level, state, save, dialog, esc, shuffle, rende
       ],
     ];
     return `<section class="practice">
-    <div class="page-heading"><div><div class="eyebrow">МАСТЕРСКАЯ ЛУМИ · A1</div><h1>Практика</h1><p>Маленькие истории и разговоры на каждый день.</p></div></div>
+    <div class="page-heading"><div><div class="eyebrow">МАСТЕРСКАЯ ЛУМИ · A0–C2</div><h1>Практика</h1><p>Маленькие истории и разговоры на каждый день.</p></div></div>
     <div class="camp"><div><div class="camp-days">${recentDays()
       .map(
         ({ name, key }) =>
           `<span title="${key}" aria-label="${key} ${data.days.includes(key) ? 'пройдено' : 'нет занятия'}" class="${data.days.includes(key) ? 'visited' : ''}">${name}</span>`,
       )
       .join('')}</div>
-    <h2>Пятёрка дня</h2><p>Пять заданий из твоих ошибок, слов на повторение и знакомых тем.</p>
+    <h2>Пятёрка дня · ${state.level}</h2><p>Пять заданий из твоих ошибок и знакомых тем.</p>
     <button class="primary" data-study="daily">${data.daily === dayKey() ? 'Ещё пять заданий' : 'Начать тренировку'} <span>→</span></button></div><img src="./wolf.svg" alt=""></div>
+    ${state.level !== 'A1' && Object.keys(state.missed).some((k) => k.startsWith(state.level + ':')) ? '<button class="study-button" data-study="missed">Повторить ошибки · ' + state.level + '</button>' : ''}
     <div class="lab-cards">${cards.map(([id, title, copy, meta]) => `<button class="lab-card" data-open-lab="${id}"><span class="lab-icon">${glyph(id)}</span><b>${title}</b><span>${copy}</span><small>${meta} <i>↗</i></small></button>`).join('')}</div>
-    <div class="freestyle"><h2>Любой урок A1</h2>
-    <p>Выбери тему в любом порядке. Слова и ошибки сохранятся, а отметки маршрута и опыт останутся прежними.</p>
-    <label for="free-lesson">Урок для тренировки</label><select id="free-lesson">
-    ${[...level.modules.slice(-3), ...level.modules.slice(0, -3)]
+    <div class="freestyle"><h2>Любой урок · A0–C2</h2>
+    <p>Выбери тему в любом порядке. Тренируйся без изменения маршрута и опыта.</p>
+    <label for="free-level">Уровень</label><select id="free-level">${levels.map((l) => `<option value="${l.id}" ${l.id === state.level ? 'selected' : ''}>${l.id} · ${l.name}</option>`).join('')}</select><label for="free-lesson">Урок для тренировки</label><select id="free-lesson">
+    ${freeOptions(state.level)}</select>
+    <button class="primary" id="free-start">Открыть урок</button></div></section>`;
+  }
+  function freeOptions(code) {
+    const course = levels.find((l) => l.id === code) || level;
+    return (course.modules || course.units)
       .map(
         (m) =>
-          `<optgroup label="${esc(m.title)}">${level.lessons
+          `<optgroup label="${esc(m.title)}">${course.lessons
             .slice(m.start, m.start + m.count)
             .map((l, i) => `<option value="${m.start + i}">${m.start + i + 1}. ${esc(l.title)}</option>`)
             .join('')}</optgroup>`,
       )
-      .join('')}</select>
-    <button class="primary" id="free-start">Открыть урок</button></div></section>`;
+      .join('');
   }
   function stop() {
     release();
@@ -244,7 +259,7 @@ export function createPractice({ level, state, save, dialog, esc, shuffle, rende
       `<h2>Что тренируем?</h2>
    <label for="lab-topic">Подборка фраз</label><select id="lab-topic">
     ${data.saved.length ? '<option value="saved">Мой разговорник</option>' : ''}
-    ${level.modules.map((m) => `<option value="${m.id}" ${m.id === next ? 'selected' : ''}>${m.id}. ${m.title}</option>`).join('')}
+    ${levels.map((l) => `<optgroup label="${l.id} · ${l.name}">${(l.modules || l.units).map((m) => `<option value="${l.id === 'A1' ? m.id : l.id + ':' + m.id}" ${l.id === state.level && m.id === (l.id === 'A1' ? next : 1) ? 'selected' : ''}>${m.id}. ${esc(m.title)}</option>`).join('')}</optgroup>`).join('')}
    </select>
    <p>${mode === 'echo' ? 'Слушай и повторяй. Можно записать себя и сравнить на слух. Микрофон нужен только для записи.' : mode === 'listen' ? 'Послушай пять фраз в обычном или медленном темпе и запиши услышанное.' : 'Запомни фразу, спрячь её и напиши по памяти. Здесь звук не нужен.'}</p>
    ${btn('start', 'Начать', 'go')}`,
@@ -254,7 +269,7 @@ export function createPractice({ level, state, save, dialog, esc, shuffle, rende
           const pool =
             choice === 'saved'
               ? data.saved.map((id) => catalog.get(id))
-              : all.filter((t) => t.module === Number(choice) && t.kind === 'e');
+              : all.filter((t) => String(t.module) === choice && t.kind === 'e');
           drill(mode, shuffle(pool).slice(0, 5));
         },
       },
@@ -437,7 +452,7 @@ export function createPractice({ level, state, save, dialog, esc, shuffle, rende
   function restoreExternal(raw) {
     Object.assign(data, restorePractice(raw, catalog));
   }
-  return { home, open, mark, bookmark, toggle, restoreExternal };
+  return { freeOptions, home, open, mark, bookmark, toggle, restoreExternal };
 }
 
 // No recording starts until the learner explicitly presses the button.

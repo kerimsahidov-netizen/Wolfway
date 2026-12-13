@@ -49,3 +49,5 @@ for(const level of levels){
 import {buildRoute} from './a1.js';
 const beginner = getLevel('A1');
 Object.assign(beginner,buildRoute(beginner.lessons));
+import {extend} from './routes.js';
+extend(levels);
