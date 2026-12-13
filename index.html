@@ -1,1 +1,36 @@
-<!doctype html><html lang="ru"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta name="theme-color" content="#214d3d"><title>Wolfway — английский шаг за шагом</title><link rel="stylesheet" href="style.css"><link rel="stylesheet" href="lumi.css"><link rel="stylesheet" href="lesson.css"></head><body><div id="app"></div><dialog id="modal"></dialog><div id="notice" role="status"></div><script type="module" src="app.js"></script><script type="module" src="lumi.js"></script></body></html>
+<!doctype html>
+<html lang="ru">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#214d3d">
+  <title>Wolfway — английский шаг за шагом</title>
+  <link rel="icon" href="./wolf.svg">
+  <link rel="stylesheet" href="./style.css">
+  <link rel="stylesheet" href="./lumi.css">
+  <link rel="stylesheet" href="./lesson.css">
+  <link rel="stylesheet" href="./study.css">
+</head>
+<body>
+  <div id="app">
+    <main>
+      <h1>Wolfway</h1>
+      <p role="status">Загружаем маршрут…</p>
+      <noscript>Для работы уроков включи JavaScript.</noscript>
+    </main>
+  </div>
+  <dialog id="modal"></dialog>
+  <div id="notice" role="status"></div>
+  <script type="module">
+    try {
+      await import('./app.js');
+    } catch (error) {
+      console.error(error);
+      document.getElementById('app').innerHTML = '<main role="alert"><h1>Wolfway</h1><p>Не удалось открыть курс. Проверь соединение и обнови страницу.</p><a href="./">Попробовать ещё раз</a></main>';
+    }
+    import('./lumi.js').catch(() => {
+      document.getElementById('notice').textContent = 'Луми недоступна. Можно продолжать без чата.';
+    });
+  </script>
+</body>
+</html>

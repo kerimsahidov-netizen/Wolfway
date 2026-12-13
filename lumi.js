@@ -1,15 +1,16 @@
 import {getLevel} from './curriculum.js';
 
 const launcher=document.createElement('button');
-launcher.className='lumi-launcher';
-launcher.innerHTML='<img src="wolf.svg" alt=""> Спросить Луми';
+launcher.className='lumi-launcher nav-item';
+launcher.innerHTML='<img src="wolf.svg" alt=""><span>Спросить Луми</span>';
 launcher.setAttribute('aria-haspopup','dialog');
-document.body.append(launcher);
+launcher.setAttribute('aria-label','Спросить Луми');
+(document.querySelector('.sidebar nav')||document.body).append(launcher);
 
 const dialog=document.createElement('dialog');
 dialog.className='lumi-dialog';
 dialog.setAttribute('aria-label','Чат с Луми');
-dialog.innerHTML=`<div class="lumi-heading"><img src="/wolf.svg" alt=""><div><h2>Спроси Луми</h2><p>Разберём английский вместе</p></div><button class="icon-button" type="button" aria-label="Закрыть чат">×</button></div><p class="lumi-context"></p><div class="lumi-messages" role="log" aria-label="Переписка с Луми" aria-live="polite"></div><p class="lumi-error" role="alert"></p><form class="lumi-form"><label for="lumi-question">Твой вопрос</label><textarea id="lumi-question" maxlength="4000" rows="3" placeholder="Например: чем отличается a от the?" required></textarea><div class="lumi-actions"><button class="lumi-clear" type="button">Новый разговор</button><button class="primary" type="submit">Спросить</button></div></form><p class="lumi-disclosure">Луми — ИИ и может ошибаться. В Zukko отправляются вопрос, последние реплики, уровень и материал открытого шага урока. Переписка хранится в этой вкладке до обновления страницы.</p>`;
+dialog.innerHTML=`<div class="lumi-heading"><img src="./wolf.svg" alt=""><div><h2>Спроси Луми</h2><p>Разберём английский вместе</p></div><button class="icon-button" type="button" aria-label="Закрыть чат">×</button></div><p class="lumi-context"></p><div class="lumi-messages" role="log" aria-label="Переписка с Луми" aria-live="polite"></div><p class="lumi-error" role="alert"></p><button class="study-button lumi-back" hidden type="button">Продолжить урок без Луми</button><form class="lumi-form"><label for="lumi-question">Твой вопрос</label><textarea id="lumi-question" maxlength="4000" rows="3" placeholder="Например: чем отличается a от the?" required></textarea><div class="lumi-actions"><button class="lumi-clear" type="button">Новый разговор</button><button class="primary" type="submit">Спросить</button></div></form><p class="lumi-disclosure">Луми — ИИ и может ошибаться. В Zukko отправляются вопрос, последние реплики, уровень, материал шага и ошибочный ответ. Переписка хранится в этой вкладке до обновления страницы.</p>`;
 document.body.append(dialog);
 
 const messages=dialog.querySelector('.lumi-messages');
@@ -42,6 +43,9 @@ function renderConversation(){
  for(const message of conversation.history) addMessage(message.role,message.content);
  if(waiting) addMessage('user',pending.question);
  error.textContent=conversation.error;
+ const back=dialog.querySelector('.lumi-back');
+ back.hidden=!conversation.error||!active.location;
+ back.onclick=()=>dialog.close();
  if(input.value!==conversation.draft) input.value=conversation.draft;
  input.disabled=waiting;
  clear.disabled=waiting;
@@ -71,6 +75,7 @@ document.addEventListener('click',event=>{
  if(!button) return;
  const {level:id,index,step}=button.dataset;
  const level=getLevel(id),location={index:Number(index),step:Number(step)};
+ if(button.dataset.error) location.error=button.dataset.error;
  if(level.id===id&&level.lessons[location.index]?.steps[location.step]) openChat(level,location);
 });
 launcher.onclick=()=>openChat(getLevel(document.querySelector('#main')?.dataset?.level));
@@ -89,6 +94,10 @@ form.onsubmit=async event=>{
  const question=input.value.trim();
  if(pending||!question) return;
  const {conversation,location,level}=active;
+ if(globalThis.location?.hostname?.endsWith('.github.io')){
+  conversation.error='В версии GitHub Pages чат недоступен. Все упражнения и повторение работают без подключения к Луми.';
+  renderConversation();return;
+ }
  conversation.draft=input.value;
  conversation.error='';
  pending={conversation,question};
@@ -96,13 +105,13 @@ form.onsubmit=async event=>{
  const history=conversation.history.slice(-6).map(message=>({...message,content:message.content.slice(0,1000)}));
  const userMessage={role:'user',content:question};
  try{
-  const response=await fetch('/api/lumi',{
+  const response=await fetch('./api/lumi',{
    method:'POST',
    headers:{'Content-Type':'application/json'},
    body:JSON.stringify({messages:[...history,userMessage],level:level||getLevel(document.querySelector('#main')?.dataset?.level).id,lesson:location}),
    signal:AbortSignal.timeout(65000),
   });
-  const data=await response.json();
+  const data=await response.json().catch(()=>({error:'Луми сейчас недоступна. Закрой чат и продолжай урок.'}));
   if(!response.ok) throw new Error(data.error||'Луми сейчас недоступен.');
   if(typeof data.reply!=='string'||!data.reply.trim()) throw new Error('Пришёл пустой ответ. Попробуй снова.');
   conversation.history.push(userMessage,{role:'assistant',content:data.reply});

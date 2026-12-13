@@ -45,3 +45,7 @@ for(const level of levels){
  ]));
  for(const lesson of level.lessons) lesson.steps=lessonSteps(lesson);
 }
+
+import {buildRoute} from './a1.js';
+const beginner = getLevel('A1');
+Object.assign(beginner,buildRoute(beginner.lessons));

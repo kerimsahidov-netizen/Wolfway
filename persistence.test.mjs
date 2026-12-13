@@ -2,6 +2,8 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 import vm from 'node:vm';
+import * as assessment from './assessment.js';
+import * as views from './study-view.js';
 import {levels,getLevel} from './curriculum.js';
 
 // Small DOM stand-in: exercises the application's real handlers and rendered
@@ -26,14 +28,14 @@ function boot({readFails=false,writeFails=false,storage={value:null}}={}) {
     });
   };
   let blocked=writeFails;
-  const context=vm.createContext({levels,getLevel,
+  const context=vm.createContext({levels,getLevel,...assessment,...views,
     document:{querySelector:node,querySelectorAll},
     localStorage:{
       getItem(){if(readFails)throw Error('Storage blocked');return JSON.stringify(storage.value);},
       setItem(key,value){if(blocked)throw Error('Quota exceeded');storage.value=JSON.parse(value);}
     },setTimeout:()=>0
   });
-  vm.runInContext(readFileSync(new URL('./app.js',import.meta.url),'utf8').replace(/^import[^\n]+\n/,''),context);
+  vm.runInContext(readFileSync(new URL('./app.js',import.meta.url),'utf8').replace(/^import[^;]+;\s*/gm,''),context);
   return {node,run:code=>vm.runInContext(code,context),unblock(){blocked=false;},stored:()=>storage.value};
 }
 
@@ -122,7 +124,7 @@ test('a stale tab saving its profile preserves stages completed in another tab',
 });
 
 test('all routes retain their expected depth and every lesson can be completed through the exercise buttons',()=>{
-  const minimums={A0:20,A1:30,A2:30,B1:30,B2:20,C1:20};
+  const minimums={A0:20,A1:150,A2:30,B1:30,B2:20,C1:20};
   for(const level of levels){
     assert.ok(level.lessons.length>=minimums[level.id]);
     const app=boot({storage:{value:{level:level.id,onboarded:true,completed:{}}}});
@@ -226,7 +228,7 @@ test('sentence building accepts authored equivalents through the word buttons',(
   for(const [level,title,answer] of examples){
     const index=getLevel(level).lessons.findIndex(lesson=>lesson.title===title);
     const completed=Array.from({length:index},(_,i)=>i);
-    const app=boot({storage:{value:{level,onboarded:true,completed:{[level]:completed}}}});
+    const app=boot({storage:{value:{level,routeVersion:2,onboarded:true,completed:{[level]:completed}}}});
     app.run(`startLesson(${index});
       const currentLesson=getLevel(session.level).lessons[session.index];
       session.step=currentLesson.steps.length-1;
@@ -257,7 +259,7 @@ test('translation practice checks contextual vocabulary with distinct meanings',
     assert.ok(position>=0);
     assert.ok(!lesson.steps.some(step=>step.type==='translation'&&step.prompt===ambiguousPrompt));
     const completed=Array.from({length:index},(_,i)=>i);
-    const app=boot({storage:{value:{level,onboarded:true,completed:{[level]:completed}}}});
+    const app=boot({storage:{value:{level,routeVersion:2,onboarded:true,completed:{[level]:completed}}}});
     app.run(`startLesson(${index});session.step=${position};
       prepareLessonStep(getLevel(session.level).lessons[session.index].steps[session.step]);lessonRender();`);
     assert.ok(app.node('#modal').innerHTML.includes(prompt));
@@ -267,4 +269,44 @@ test('translation practice checks contextual vocabulary with distinct meanings',
     app.node('#next').onclick();
     assert.match(app.node('#modal').innerHTML,/Верно!/);
   }
+});
+
+test('legacy A1 marks follow the original lesson titles and a partial lesson resumes',()=>{
+ const storage={value:{level:'A1',onboarded:true,completed:{A1:[0,1,29,30,-1]}}};
+ const app=boot({storage});
+ assert.deepEqual(Array.from(app.run("done('A1').map(i=>beginner.lessons[i].title)")),['О себе','В кафе','Кому принадлежит вещь?']);
+ app.run('startLesson(0)');
+ app.node('#next').onclick();
+ assert.equal(storage.value.routeVersion,2);
+ const second=boot({storage});
+ second.run('startLesson(0)');
+ assert.equal(second.run('session.step'),1);
+ assert.equal(second.run('total()'),3);
+ assert.deepEqual(Array.from(second.run("done('A1')")),storage.value.completed.A1);
+});
+
+test('exam submission records failures once, can be resumed and supports a fresh attempt',()=>{
+ const storage={value:{level:'A1',onboarded:true,completed:{}}};
+ let app=boot({storage});
+ app.run("startStudy('exam')");
+ for(let i=0;i<75;i++){
+  if(i===7){
+   app=boot({storage});app.run("startStudy('exam')");
+   assert.equal(app.run('session.step'),7);
+  }
+  const step=app.run('currentTask().step');
+  if(step.type==='order')selectSentence(app,step.answer);
+  else{
+   const index=Array.from(app.run('session.options')).findIndex(s=>i===0?s!==step.answer:s===step.answer);
+   app.node('[data-answer="'+index+'"]').onclick();
+  }
+  app.node('#next').onclick();
+ }
+ assert.match(app.node('#modal').innerHTML,/98%/);
+ assert.equal(Object.keys(storage.value.study.errors).length,1);
+ assert.equal(storage.value.study.exam,null);
+ assert.equal(app.run('total()'),0);
+ app.run("startStudy('exam')");
+ assert.equal(app.run('session.step'),0);
+ assert.equal(storage.value.study.last.answers.length,75);
 });

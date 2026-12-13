@@ -47,7 +47,7 @@ test('lesson prompts use canonical material for the requested stage and reject i
 });
 test('the browser can fetch every module loaded by the lesson catalog',async t=>{
  const {url}=await fixture(t);
- for(const file of ['app.js','curriculum.js','course-content.js','legacy-course-content.js','foundations-course-content.js','advanced-course-content.js','lesson.css']){
+ for(const file of ['app.js','curriculum.js','a1-data.js','a1-scenes.js','a1-sounds.js','a1.js','assessment.js','study-view.js','study.css','course-content.js','legacy-course-content.js','foundations-course-content.js','advanced-course-content.js','lesson.css']){
   const response=await fetch(url+'/'+file);
   assert.equal(response.status,200,file);
   assert.match(response.headers.get('Content-Type'),file.endsWith('.css')?/text\/css/:/javascript/);
@@ -251,4 +251,20 @@ test('concurrent submissions do not trigger duplicate provider calls',async t=>{
  let release,started;const began=new Promise(resolve=>started=resolve);
  const {post}=await fixture(t,{fetchImpl:()=>{started();return new Promise(resolve=>release=()=>resolve(Response.json({choices:[{message:{content:'Hello'}}]})));}});
  const first=post(question);await began;assert.equal((await post(question)).status,429);release();assert.equal((await first).status,200);
+});
+
+test('A1 tutoring context includes module, rule, exercise and actual mistaken choice',async t=>{
+ let sent;
+ const {post}=await fixture(t,{fetchImpl:async(_url,options)=>{
+  sent=JSON.parse(options.body).messages[0].content;
+  return Response.json({choices:[{message:{content:'Подумай о форме be.'}}]});
+ }});
+ const lesson=getLevel('A1').lessons[0];
+ const step=lesson.steps.findIndex(s=>s.type==='choice');
+ assert.equal((await post({...question,level:'A1',lesson:{index:0,step,error:'are'}})).status,200);
+ const context=JSON.parse(sent.split('Учебный материал: ')[1]);
+ assert.equal(context.module,lesson.module);
+ assert.equal(context.mistake,'are');
+ assert.deepEqual(context.step,lesson.steps[step]);
+ assert.deepEqual(context.rule,lesson.rule);
 });

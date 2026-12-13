@@ -4,7 +4,7 @@ import {fileURLToPath,pathToFileURL} from 'node:url';
 import {getLevel} from './curriculum.js';
 const root = new URL('./', import.meta.url);
 const allowed = new Set([
- 'index.html','app.js','lumi.js','style.css','lesson.css','lumi.css','wolf.svg','curriculum.js',
+ 'a1-data.js','a1-scenes.js','a1.js','a1-sounds.js','study-view.js','assessment.js','study.css','index.html','app.js','lumi.js','style.css','lesson.css','lumi.css','wolf.svg','curriculum.js',
  'course-content.js','legacy-course-content.js','foundations-course-content.js','advanced-course-content.js',
 ]);
 const json=(res,status,data)=>{res.writeHead(status,{'Content-Type':'application/json; charset=utf-8','Cache-Control':'no-store'});res.end(JSON.stringify(data));};
@@ -32,7 +32,12 @@ function lessonGuidance(level,location){
  if(!Number.isInteger(location.index)||!Number.isInteger(location.step)) return null;
  const lesson=level.lessons[location.index],step=lesson?.steps[location.step];
  if(!step) return null;
- return {title:lesson.title,rule:lesson.rule,step};
+ const context={title:lesson.title,rule:lesson.rule,step};
+ if(lesson.module)context.module=lesson.module;
+ const answer=location.error;
+ if(typeof answer==='string' && answer!==step.answer && (step.options?.includes(answer) ||
+   (step.type==='order' && answer.split(' ').sort().join(' ')===step.answer.split(' ').sort().join(' ')))) context.mistake=answer;
+ return context;
 }
 export function createApp({apiKey=process.env.ZUKKO_API_KEY,model=process.env.LUMI_MODEL||'gpt-6-luna',fetchImpl=fetch}={}) {
  let busy=false,requests=[];
@@ -59,7 +64,7 @@ export function createApp({apiKey=process.env.ZUKKO_API_KEY,model=process.env.LU
     const level=getLevel(input.level);
     const studyContext=input.lesson==null?null:lessonGuidance(level,input.lesson);
     if(input.lesson!=null&&(!studyContext||input.level!==level.id)) return json(res,400,{error:'Не удалось определить текущий шаг урока. Открой чат ещё раз из урока.'});
-    const lessonPrompt=studyContext?' Помоги с текущим шагом. В упражнении сначала подскажи правило или ход рассуждений. Учебный материал: '+JSON.stringify(studyContext):'';
+    const lessonPrompt=studyContext?' Помоги с текущим шагом. В упражнении сначала подскажи правило или ход рассуждений. Не выдавай готовый ответ в первой подсказке. Объясняй отличия похожих слов на других примерах. В конце предложи одно короткое задание. Учебный материал: '+JSON.stringify(studyContext):'';
     requests=requests.filter(t=>Date.now()-t<60000);
     if(busy||requests.length>=10) return json(res,429,{error:'Луми занят. Подожди немного и попробуй снова.'});
     busy=true;requests.push(Date.now());
@@ -84,5 +89,11 @@ export function createApp({apiKey=process.env.ZUKKO_API_KEY,model=process.env.LU
 if(process.argv[1]&&import.meta.url===pathToFileURL(process.argv[1]).href){
  try { process.loadEnvFile(fileURLToPath(new URL('.env.local',root))); }
  catch(error) { if(error.code!=='ENOENT') throw new Error('Не удалось загрузить .env.local'); }
- createApp().listen(4173,'127.0.0.1',()=>console.log('Wolfway: http://localhost:4173'));
+ const server=createApp();
+ server.once('error',error=>{
+  if(error.code!=='EADDRINUSE') throw error;
+  server.listen(0,'127.0.0.1');
+ });
+ server.on('listening',()=>console.log('Wolfway: http://127.0.0.1:'+server.address().port));
+ server.listen(Number(process.env.PORT||4173),'127.0.0.1');
 }
