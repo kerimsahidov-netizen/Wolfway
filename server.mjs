@@ -4,7 +4,7 @@ import {fileURLToPath,pathToFileURL} from 'node:url';
 import {getLevel} from './curriculum.js';
 const root = new URL('./', import.meta.url);
 const allowed = new Set([
- 'a1-data.js','a1-scenes.js','a1.js','a1-sounds.js','study-view.js','assessment.js','study.css','index.html','app.js','lumi.js','style.css','lesson.css','lumi.css','wolf.svg','curriculum.js',
+ 'practice.js','practice-core.js','practice-data.js','practice.css','camp.svg','a1-data.js','a1-scenes.js','a1.js','a1-sounds.js','study-view.js','assessment.js','study.css','index.html','app.js','lumi.js','style.css','lesson.css','lumi.css','wolf.svg','curriculum.js',
  'course-content.js','legacy-course-content.js','foundations-course-content.js','advanced-course-content.js',
 ]);
 const json=(res,status,data)=>{res.writeHead(status,{'Content-Type':'application/json; charset=utf-8','Cache-Control':'no-store'});res.end(JSON.stringify(data));};

@@ -154,8 +154,8 @@ export function buildRoute(originals) {
   });
   const vocabulary = new Set(lessons.flatMap((l) => l.words.map((w) => w.en.toLowerCase())));
   if (
-    modules.length !== 15 ||
-    lessons.length !== 150 ||
+    modules.length !== 18 ||
+    lessons.length !== 180 ||
     vocabulary.size < 900 ||
     lessons.some((l) => l.words.length < 5 || l.rule.examples.length < 3 || !l.steps.length)
   )

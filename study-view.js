@@ -22,7 +22,7 @@ export function moduleTrail(level, completed, next, row) {
       const checkpoint = (at) => {
         if (!indexes.slice(0, at - start).every((i) => done.has(i))) return '';
         return `<div class="checkpoint">${action('five-' + at, 'Повторить уроки ' + (at - 4) + '–' + at)}
-        ${at === 75 && (next >= 75 || next < 0) ? action('half', 'Середина курса · 15 заданий') : ''}
+        ${at === level.lessons.length / 2 && (next >= level.lessons.length / 2 || next < 0) ? action('half', 'Середина курса · 18 заданий') : ''}
         ${at === end ? action('module-' + id, 'Повторить модуль · 10 заданий') : ''}</div>`;
       };
       return `<details class="unit ${current ? 'active-unit' : ''}" ${current ? 'open' : ''}>
@@ -69,11 +69,11 @@ export function studyPanel(level, study, done, profile = false) {
     }
     ${action('errors', 'Повторить ошибки · ' + mistakes, !mistakes)}
     ${action('due', 'Слова на сегодня · ' + due, !due)}
-    ${done.length >= 75 ? action('half', 'Повторить первую половину') : ''}
-    ${action('prep', 'Разминка перед тестом · 15')}
+    ${done.length >= level.lessons.length / 2 ? action('half', 'Повторить первую половину') : ''}
+    ${action('prep', 'Разминка перед тестом · 18')}
     <hr><h3>Проверка A1</h3>
-    <p>75 заданий · 15 тем<br>Внутренняя оценка Wolfway. Это не сертификат CEFR.</p>
-    ${action('exam', exam ? 'Продолжить · ' + exam.answers.length + '/75' : study.last ? 'Пересдать проверку A1' : 'Пройти проверку A1')}
+    <p>${exam?.ids.length || 90} заданий · ${(exam?.ids.length || 90) / 5} тем<br>Внутренняя оценка Wolfway. Это не сертификат CEFR.</p>
+    ${action('exam', exam ? 'Продолжить · ' + exam.answers.length + '/' + exam.ids.length : study.last ? 'Пересдать проверку A1' : 'Пройти проверку A1')}
     ${study.last ? action('result', 'Последний результат') : ''}
   </section>`;
 }
@@ -82,7 +82,9 @@ export function resultView(level, bank, attempt) {
   const { percent, grade, modules, errors } = report(bank, attempt);
   const strong = [],
     weak = [];
-  for (const m of [...level.modules].sort((a, b) => modules[a.id].right - modules[b.id].right)) {
+  for (const m of level.modules
+    .filter((m) => modules[m.id])
+    .sort((a, b) => modules[a.id].right - modules[b.id].right)) {
     const { right, total } = modules[m.id];
     const label = `${m.title} · ${right}/${total}`;
     if (right / total >= 0.85) strong.push(label);

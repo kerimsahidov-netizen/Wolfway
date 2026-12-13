@@ -2,6 +2,8 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 import vm from 'node:vm';
+import {createPractice} from './practice.js';
+import {dailySet} from './practice-core.js';
 import * as assessment from './assessment.js';
 import * as views from './study-view.js';
 import {levels,getLevel} from './curriculum.js';
@@ -28,7 +30,7 @@ function boot({readFails=false,writeFails=false,storage={value:null}}={}) {
     });
   };
   let blocked=writeFails;
-  const context=vm.createContext({levels,getLevel,...assessment,...views,
+  const context=vm.createContext({createPractice,dailySet,levels,getLevel,...assessment,...views,
     document:{querySelector:node,querySelectorAll},
     localStorage:{
       getItem(){if(readFails)throw Error('Storage blocked');return JSON.stringify(storage.value);},
@@ -124,7 +126,7 @@ test('a stale tab saving its profile preserves stages completed in another tab',
 });
 
 test('all routes retain their expected depth and every lesson can be completed through the exercise buttons',()=>{
-  const minimums={A0:20,A1:150,A2:30,B1:30,B2:20,C1:20};
+  const minimums={A0:20,A1:180,A2:30,B1:30,B2:20,C1:20};
   for(const level of levels){
     assert.ok(level.lessons.length>=minimums[level.id]);
     const app=boot({storage:{value:{level:level.id,onboarded:true,completed:{}}}});
@@ -289,7 +291,7 @@ test('exam submission records failures once, can be resumed and supports a fresh
  const storage={value:{level:'A1',onboarded:true,completed:{}}};
  let app=boot({storage});
  app.run("startStudy('exam')");
- for(let i=0;i<75;i++){
+ for(let i=0;i<90;i++){
   if(i===7){
    app=boot({storage});app.run("startStudy('exam')");
    assert.equal(app.run('session.step'),7);
@@ -308,5 +310,37 @@ test('exam submission records failures once, can be resumed and supports a fresh
  assert.equal(app.run('total()'),0);
  app.run("startStudy('exam')");
  assert.equal(app.run('session.step'),0);
- assert.equal(storage.value.study.last.answers.length,75);
+ assert.equal(storage.value.study.last.answers.length,90);
+});
+
+test('free practice on the last lesson does not alter route, level or unfinished lesson',()=>{
+ const storage={value:{level:'B1',onboarded:true,routeVersion:2,completed:{A1:[0]},resume:{index:1,step:2}}};
+ const app=boot({storage});
+ app.run('startLesson(179,true)');
+ assert.match(app.node('#modal').innerHTML,/Расскажи о походе/);
+ app.node('#next').onclick();
+ app.run('completeLesson()');
+ assert.deepEqual(storage.value.completed.A1,[0]);
+ assert.equal(storage.value.level,'B1');
+ assert.deepEqual(storage.value.resume,{index:1,step:2});
+ assert.equal(storage.value.practice.days.length,1);
+});
+
+test('daily five counts activity once and awards no route credit',()=>{
+ const storage={value:{level:'A1',onboarded:true,routeVersion:2,completed:{}}};
+ const app=boot({storage});
+ app.run("startStudy('daily')");
+ for(let i=0;i<5;i++){
+  const step=app.run('currentTask().step');
+  if(step.type==='order')selectSentence(app,step.answer);
+  else{
+   const index=Array.from(app.run('session.options')).indexOf(step.answer);
+   app.node('[data-answer="'+index+'"]').onclick();
+  }
+  app.node('#next').onclick();app.node('#next').onclick();
+ }
+ assert.match(app.node('#modal').innerHTML,/Пятёрка дня пройдена/);
+ assert.equal(storage.value.practice.days.length,1);
+ assert.equal(storage.value.practice.daily,storage.value.practice.days[0]);
+ assert.equal(app.run('total()'),0);
 });

@@ -7,13 +7,13 @@ import { buildBank, makeExam, report, band, restore, recordAnswer, status, revie
 const level = getLevel('A1'),
   bank = buildBank(level);
 
-test('A1 has 150 authored lessons across 15 modules and preserves 30 legacy topics', () => {
+test('A1 has 180 authored lessons across 18 modules and preserves 30 legacy topics', () => {
   const lessons = level.lessons;
-  assert.equal(level.modules.length, 15);
+  assert.equal(level.modules.length, 18);
   assert.ok(level.modules.every((m) => m.count === 10));
-  assert.equal(lessons.length, 150);
-  for (const key of ['id', 'title', 'goal']) assert.equal(new Set(lessons.map((l) => l[key])).size, 150);
-  assert.equal(new Set(lessons.map((l) => l.scene.en)).size, 150);
+  assert.equal(lessons.length, 180);
+  for (const key of ['id', 'title', 'goal']) assert.equal(new Set(lessons.map((l) => l[key])).size, 180);
+  assert.equal(new Set(lessons.map((l) => l.scene.en)).size, 180);
   assert.deepEqual(
     lessons
       .map((l) => l.legacy)
@@ -62,15 +62,15 @@ test('each task has one answer and review checkpoints sample all five exercise t
     assert.equal(new Set(step.options).size, 3);
     assert.equal(step.options.filter((a) => a === step.answer).length, 1);
   }
-  for (let i = 0; i < 150; i += 5) {
+  for (let i = 0; i < 180; i += 5) {
     const ids = reviewIds(bank, i, i + 5);
     assert.equal(new Set(ids.map((id) => bank.tasks.get(id).step.type)).size, 5);
   }
 });
 
-test('75 exam tasks, grading, resumption, topic scores and boundaries', () => {
+test('90 exam tasks, grading, resumption, topic scores and boundaries', () => {
   const a = makeExam(bank);
-  assert.equal(new Set(a.ids).size, 75);
+  assert.equal(new Set(a.ids).size, 90);
   for (const module of level.modules) {
     const tasks = a.ids.map((id) => bank.tasks.get(id)).filter((t) => t.module === module.id);
     assert.equal(tasks.length, 5);

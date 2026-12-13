@@ -31,6 +31,12 @@ We went to the market yesterday. We bought apples but didn't buy milk. Что к
 Did you enjoy the concert?|Yes, I did. It was great!|Yes, I do every week.|I'm going tomorrow.
 We're going to visit Grandma on Sunday. On Saturday we're going to buy her flowers. Когда состоится визит?|В воскресенье|В субботу|В пятницу
 Could we meet another day?|Sure. How about Monday?|At the main entrance.|No, it wasn't.
+My phone has five percent left. I have a cable but I can't find a socket. Что ищет человек?|Розетку|Кабель|Телефон
+Your microphone is off. Can you hear me?|Yes. I'll turn it on now.|At the station.|Two hours ago.
+You can keep the book until Friday. The library is closed on Saturday. Когда нужно вернуть книгу самое позднее?|В пятницу|В субботу|В воскресенье
+Can I exchange this shirt for a smaller one?|Yes. Do you have the receipt?|No, it's my phone.|He is my brother.
+We saw a fox at the bridge and two deer near the cabin. Где были олени?|У домика|У моста|В поле
+Shall we stop for a picnic?|Yes, let's sit in the shade.|It was last week.|No, it isn't blue.
 `
   .trim()
   .split(/\r?\n/);
@@ -150,7 +156,7 @@ export function restore(bank, value = {}) {
   }
   for (const [id, s] of Object.entries(value?.scores ?? {})) {
     if (
-      /^(?:[1-9]|1[0-5])$/.test(id) &&
+      /^(?:[1-9]|1[0-8])$/.test(id) &&
       Number.isSafeInteger(s?.right) &&
       Number.isSafeInteger(s?.total) &&
       s.right >= 0 &&
@@ -162,7 +168,7 @@ export function restore(bank, value = {}) {
     const a = value?.[field];
     if (
       Array.isArray(a?.ids) &&
-      a.ids.length === bank.slots.length &&
+      (a.ids.length === bank.slots.length || a.ids.length === 75) &&
       a.ids.every((id, i) => bank.slots[i].includes(id)) &&
       Array.isArray(a.answers) &&
       a.answers.every((v) => typeof v === 'string' && v.length <= 400) &&

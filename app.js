@@ -1,3 +1,5 @@
+import { createPractice } from './practice.js';
+import { dailySet } from './practice-core.js';
 import { levels, getLevel } from './curriculum.js';
 import { buildBank, restore, recordAnswer, matches, reviewIds, makeExam, status } from './assessment.js';
 import { moduleTrail, studyPanel, resultView, wordShelf } from './study-view.js';
@@ -6,6 +8,7 @@ const beginner = getLevel('A1'),
 let filter = '';
 const $ = (s) => document.querySelector(s);
 const icons = {
+  lab: '<circle cx="12" cy="12" r="9"/><path d="m16 8-2.6 5.4L8 16l2.6-5.4z"/>',
   map: '<path d="m3 5 6-2 6 2 6-2v16l-6 2-6-2-6 2Zm6-2v16m6-14v16"/>',
   user: '<circle cx="12" cy="8" r="4"/><path d="M4 21v-2a8 8 0 0 1 16 0v2"/>',
   book: '<path d="M12 5c-3-3-7-2-9-1v15c3-1 6-1 9 1 3-2 6-2 9-1V4c-2-1-6-2-9 1Zm0 0v15"/>',
@@ -53,6 +56,7 @@ try {
     state.level = getLevel(saved.level).id;
     state.onboarded = saved.onboarded === true;
     state.study = restore(bank, saved.study);
+    state.practice = saved.practice;
     const resume = saved.resume;
     if (
       Number.isInteger(resume?.index) &&
@@ -86,8 +90,11 @@ function save() {
     } catch {}
     for (const l of levels) state.completed[l.id] = [...new Set([...done(l.id), ...readCompleted(saved, l)])];
     if (saved?.study && JSON.stringify(state.study) === lastStudy) state.study = restore(bank, saved.study);
+    if (saved?.practice && JSON.stringify(state.practice) === lastPractice)
+      practice.restoreExternal(saved.practice);
     localStorage.setItem('wolfway-v1', JSON.stringify(state));
     lastStudy = JSON.stringify(state.study);
+    lastPractice = JSON.stringify(state.practice);
     storageOK = true;
     return true;
   } catch {
@@ -104,6 +111,18 @@ function notify(message) {
   $('#notice').textContent = message;
   setTimeout(() => ($('#notice').textContent = ''), 6000);
 }
+let dailyRound = 0;
+const practice = createPractice({
+  level: beginner,
+  state,
+  save,
+  dialog: $('#studio'),
+  esc: escape,
+  shuffle: shuffled,
+  render,
+  isPractice: () => page === 'practice',
+});
+let lastPractice = JSON.stringify(state.practice);
 function render() {
   const launcher = $('.lumi-launcher');
   const l = getLevel(state.level),
@@ -112,6 +131,7 @@ function render() {
   $('#app').innerHTML =
     `<aside class="sidebar"><a class="brand" href="#" aria-label="Wolfway — главная"><img src="./wolf.svg" alt="">wolfway<span>®</span></a><div class="nav-label">ТВОЁ ПУТЕШЕСТВИЕ</div><nav>${[
       ['map', 'map', 'Карта обучения'],
+      ['practice', 'lab', 'Практика'],
       ['words', 'book', 'Мои слова'],
       ['profile', 'user', 'Профиль'],
     ]
@@ -121,9 +141,13 @@ function render() {
       )
       .join(
         '',
-      )}</nav><div class="sidebar-bottom"><div class="tiny-wolf"><img src="./wolf.svg" alt=""></div><b>Большой путь начинается<br>с маленького шага.</b><p>Твой волк всегда рядом.</p><span class="version">WOLFWAY · ПЕРВАЯ ГЛАВА</span></div></aside><div class="workspace"><header><span>Английский, шаг за шагом</span><div class="header-right"><span class="xp">${icon('star')} ${total() * 30} XP</span><button class="level-pill" data-page="profile">${l.id === 'A0' ? 'С нуля' : l.id}<span>⌄</span></button><button class="avatar" data-page="profile" aria-label="Открыть профиль">${escape(state.name.charAt(0).toUpperCase() || 'П')}</button></div></header><main id="main" data-level="${l.id}">${storageWarning()}${page === 'map' ? mapView(l, completed, next) : page === 'profile' ? profileView(l) : wordsView()}</main><footer><span>Маленькие шаги. Большие открытия.</span><span>Сделано для твоего темпа ♡</span></footer></div>`;
+      )}</nav><div class="sidebar-bottom"><div class="tiny-wolf"><img src="./wolf.svg" alt=""></div><b>Большой путь начинается<br>с маленького шага.</b><p>Твой волк всегда рядом.</p><span class="version">WOLFWAY · ПЕРВАЯ ГЛАВА</span></div></aside><div class="workspace"><header><span>Английский, шаг за шагом</span><div class="header-right"><span class="xp">${icon('star')} ${total() * 30} XP</span><button class="level-pill" data-page="profile">${l.id === 'A0' ? 'С нуля' : l.id}<span>⌄</span></button><button class="avatar" data-page="profile" aria-label="Открыть профиль">${escape(state.name.charAt(0).toUpperCase() || 'П')}</button></div></header><main id="main" data-level="${l.id}">${storageWarning()}${page === 'map' ? mapView(l, completed, next) : page === 'profile' ? profileView(l) : page === 'practice' ? practice.home() : wordsView()}</main><footer><span>Маленькие шаги. Большие открытия.</span><span>Сделано для твоего темпа ♡</span></footer></div>`;
   if (launcher) $('.sidebar nav')?.append?.(launcher);
   bindStudy($('#app'));
+  $('#free-start')?.addEventListener('click', () => startLesson(Number($('#free-lesson').value), true));
+  document
+    .querySelectorAll('[data-open-lab]')
+    .forEach((b) => (b.onclick = () => practice.open(b.dataset.openLab)));
   document.querySelectorAll('[data-filter]').forEach(
     (b) =>
       (b.onclick = () => {
@@ -169,7 +193,7 @@ function mapView(l, completed, next) {
       open = isDone || i === next;
     return `<div class="trail-row ${isDone ? 'completed' : i === next ? 'current' : 'locked'}"><div class="trail-marker">${isDone ? icon('check') : open ? icon('book') : icon('lock')}</div><button class="lesson-card" data-lesson="${i}" ${open ? '' : 'disabled'}><div><span class="lesson-label">ЭТАП ${String(i + 1).padStart(2, '0')}${i === next ? ' · ТЫ ЗДЕСЬ' : ''}</span><h3>${lesson.title}</h3><p>${lesson.subtitle}</p></div><span class="lesson-end">${isDone ? 'Повторить' : open ? icon('arrow') : icon('lock')}</span></button></div>`;
   };
-  return `<section class="page-heading"><div><div class="eyebrow">ТВОЙ ПУТЬ К АНГЛИЙСКОМУ</div><h1>Каждый шаг — открытие.</h1><p>Не нужно знать всё. Достаточно начать.</p></div><span class="chapter">Глава ${String(levels.indexOf(l) + 1).padStart(2, '0')} / 06</span></section><section class="hero"><div class="hero-copy"><span class="tag">${l.id === 'A0' ? 'С САМОГО НАЧАЛА' : l.id + ' · ' + l.name.toUpperCase()}</span><h2>${l.place}</h2><p>${l.description}.<br>Пройдём этот путь вместе?</p><button class="primary" id="continue">${next < 0 ? 'Повторить первый этап' : completed.length || (l.modules && state.resume?.index === next) ? 'Продолжить путь' : 'Начать путешествие'} ${icon('arrow')}</button><span class="hero-meta">${l.lessons.length} этапов <i>·</i> ${l.modules ? '15 модулей' : '3–7 минут на этап'}</span></div><div class="landscape" aria-hidden="true"><div class="sun"></div><div class="hill back"></div><div class="hill front"></div><span class="tree t1">♠</span><span class="tree t2">♠</span><span class="tree t3">♠</span><div class="wolf-speech">Hello, друг!</div><img class="hero-wolf" src="./wolf.svg" alt=""><span class="little-flower">✳</span></div></section><div class="below-hero"><section class="journey"><div class="section-title"><h2>Твоя тропа</h2><span>${completed.length} из ${l.lessons.length} пройдено</span></div>${l.modules ? moduleTrail(l, completed, next, row) : `<div class="trail">${l.lessons.map(row).join('')}</div>`}</section><aside class="right-rail">${l.modules ? studyPanel(l, state.study, completed) : ''}<div class="guide-card"><span class="overline">ТВОЙ ПРОВОДНИК</span><div class="guide-heading"><img src="./wolf.svg" alt="Волк Луми"><div><h3>Это Луми</h3><span>Друг на каждом этапе</span></div></div><p>«Ошибаться — часть пути. Попробуем ещё раз, и всё получится!»</p></div><div class="progress-card"><div class="section-title"><h3>Небольшая цель</h3>${icon('star')}</div><p>Один этап сегодня —<br>на шаг ближе к свободе.</p><div class="progress-track"><span style="width:${(completed.length / l.lessons.length) * 100}%"></span></div><span>${completed.length} / ${l.lessons.length} этапов этой главы</span></div><div class="note"><span>✦</span><p>Твой темп — правильный.<br>${storageOK ? 'Прогресс сохраняется в этом браузере.' : 'Изменения пока не сохранены.'}</p></div></aside></div>`;
+  return `<section class="page-heading"><div><div class="eyebrow">ТВОЙ ПУТЬ К АНГЛИЙСКОМУ</div><h1>Каждый шаг — открытие.</h1><p>Не нужно знать всё. Достаточно начать.</p></div><span class="chapter">Глава ${String(levels.indexOf(l) + 1).padStart(2, '0')} / 06</span></section><section class="hero"><div class="hero-copy"><span class="tag">${l.id === 'A0' ? 'С САМОГО НАЧАЛА' : l.id + ' · ' + l.name.toUpperCase()}</span><h2>${l.place}</h2><p>${l.description}.<br>Пройдём этот путь вместе?</p><button class="primary" id="continue">${next < 0 ? 'Повторить первый этап' : completed.length || (l.modules && state.resume?.index === next) ? 'Продолжить путь' : 'Начать путешествие'} ${icon('arrow')}</button><button class="quick-lab" data-page="practice">Практика A1 ${icon('lab')}</button><span class="hero-meta">${l.lessons.length} этапов <i>·</i> ${l.modules ? l.modules.length + ' модулей' : '3–7 минут на этап'}</span></div><div class="landscape" aria-hidden="true"><div class="sun"></div><div class="hill back"></div><div class="hill front"></div><span class="tree t1">♠</span><span class="tree t2">♠</span><span class="tree t3">♠</span><div class="wolf-speech">Hello, друг!</div><img class="hero-wolf" src="./wolf.svg" alt=""><span class="little-flower">✳</span></div></section><div class="below-hero"><section class="journey"><div class="section-title"><h2>Твоя тропа</h2><span>${completed.length} из ${l.lessons.length} пройдено</span></div>${l.modules ? moduleTrail(l, completed, next, row) : `<div class="trail">${l.lessons.map(row).join('')}</div>`}</section><aside class="right-rail">${l.modules ? studyPanel(l, state.study, completed) : ''}<div class="guide-card"><span class="overline">ТВОЙ ПРОВОДНИК</span><div class="guide-heading"><img src="./wolf.svg" alt="Волк Луми"><div><h3>Это Луми</h3><span>Друг на каждом этапе</span></div></div><p>«Ошибаться — часть пути. Попробуем ещё раз, и всё получится!»</p></div><div class="progress-card"><div class="section-title"><h3>Небольшая цель</h3>${icon('star')}</div><p>Один этап сегодня —<br>на шаг ближе к свободе.</p><div class="progress-track"><span style="width:${(completed.length / l.lessons.length) * 100}%"></span></div><span>${completed.length} / ${l.lessons.length} этапов этой главы</span></div><div class="note"><span>✦</span><p>Твой темп — правильный.<br>${storageOK ? 'Прогресс сохраняется в этом браузере.' : 'Изменения пока не сохранены.'}</p></div></aside></div>`;
 }
 function profileView(l) {
   return `<div class="page-heading"><div><div class="eyebrow">ТВОЯ ИСТОРИЯ</div><h1>Профиль путешественника</h1><p>Настрой путь под себя.</p></div></div><section class="profile-layout"><form id="profile-form" class="surface"><div class="profile-avatar"><img src="./wolf.svg" alt="Твой спутник Луми"></div><h2>Привет, ${escape(state.name)}!</h2><label for="name">Как тебя зовут?</label><input id="name" name="name" maxlength="30" value="${escape(state.name)}" autocomplete="given-name" required><label for="level">Твой уровень английского</label><select id="level">${levels.map((v) => `<option value="${v.id}" ${v.id === l.id ? 'selected' : ''}>${v.id === 'A0' ? 'С нуля (до A1)' : v.id + ' — ' + v.name}</option>`).join('')}</select><p class="field-help">При смене уровня откроется соответствующая глава. Пройденные этапы всех глав сохранятся.</p><button class="primary" type="submit">Сохранить изменения ${icon('check')}</button></form><aside class="surface stats"><span class="eyebrow">УЖЕ В ТВОЁМ РЮКЗАКЕ</span><h2>${total() * 30} <small>XP</small></h2><p>${total()} пройденных этапов</p><hr><h3>Текущий уровень · ${l.id}</h3>
@@ -187,7 +211,7 @@ function wordsView() {
     ? `<h2>Другие уровни</h2><div class="word-grid">${others.map(card).join('')}</div>`
     : '';
   return (
-    '<div class="page-heading"><h1>Мои слова</h1></div>' +
+    '<div class="page-heading"><h1>Мои слова</h1><button class="primary" data-open-lab="shelf">Мой разговорник</button></div>' +
     (state.level === 'A1' ? shelf + rest : rest + shelf)
   );
 }
@@ -209,13 +233,16 @@ function openModal(html) {
   $('#close-modal')?.addEventListener('click', () => $('#modal').close());
   bindStudy($('#modal'));
 }
-function startLesson(index) {
-  const level = getLevel(state.level),
+function startLesson(index, free = false) {
+  const level = free ? beginner : getLevel(state.level),
     lesson = level.lessons[index];
-  if (!lesson || (index > 0 && !done(level.id).includes(index - 1) && !done(level.id).includes(index)))
+  if (
+    !lesson ||
+    (!free && index > 0 && !done(level.id).includes(index - 1) && !done(level.id).includes(index))
+  )
     return;
-  const step = level.modules && state.resume?.index === index ? state.resume.step : 0;
-  session = { level: level.id, index, step, mode: 'lesson' };
+  const step = !free && level.modules && state.resume?.index === index ? state.resume.step : 0;
+  session = { level: level.id, index, step, mode: free ? 'free' : 'lesson' };
   prepareLessonStep(lesson.steps[step]);
   lessonRender();
 }
@@ -337,11 +364,14 @@ function lessonRender(focus = '#lesson-step-title', keepScroll = false) {
   <span class="eyebrow">${exam ? 'ПРОВЕРКА A1' : step.source != null ? 'ВСПОМИНАЕМ' : exercise ? 'ПРАКТИКА' : 'ЗНАКОМИМСЯ'} · ${session.step + 1} / ${count}</span>
   <h2 tabindex="-1" id="lesson-step-title">${lessonHeadings[step.type]}</h2>
   ${lessonTask(step, lesson?.rule)}
+  ${step.type === 'word' && session.level === 'A1' ? practice.bookmark(lesson.id + ':w' + (task.position - 1)) : ''}
   ${lessonChoices(step)}
   ${session.checked ? `<div class="feedback" role="status"><p>${feedback}</p>${step.explanation ? `<p>${escape(step.explanation)}</p>` : ''}</div>` : ''}
   <button type="button" class="primary wide" id="next" ${exercise && !ready ? 'disabled' : ''}>${exam ? 'Ответить' : session.checked ? (correct ? 'Продолжить' : 'Повторить') : exercise ? 'Проверить' : step.type === 'rule' ? 'К словам' : 'Дальше'} ${icon('arrow')}</button>
  </div>`);
   modal.scrollTop = scrollTop;
+  const pin = $('#modal [data-pin]');
+  if (pin) pin.onclick = () => practice.toggle(pin);
   const listen = $('#listen');
   if (listen) listen.onclick = () => speak(step.word?.en || step.prompt);
   document.querySelectorAll('[data-answer]').forEach(
@@ -416,8 +446,9 @@ function currentTask() {
 function advance() {
   session.step++;
   if (session.ids && session.step === session.ids.length) {
+    if (session.mode === 'daily') practice.mark('daily');
     render();
-    openModal(`<div class="celebration"><img src="./wolf.svg" width="100" alt=""><h2>Повторение завершено</h2>
+    openModal(`<div class="celebration"><img src="./wolf.svg" width="100" alt=""><h2>${session.mode === 'daily' ? 'Пятёрка дня пройдена!' : 'Повторение завершено'}</h2>
    <p>Заданий пройдено — ${session.step}. В списке ошибок осталось ${Object.keys(state.study.errors).length}.</p>
    <button id="close-modal" class="primary">Готово</button></div>`);
     return;
@@ -426,7 +457,7 @@ function advance() {
     completeLesson();
     return;
   }
-  if (!session.ids && session.level === 'A1' && !done('A1').includes(session.index)) {
+  if (session.mode === 'lesson' && session.level === 'A1' && !done('A1').includes(session.index)) {
     state.resume = { index: session.index, step: session.step };
     save();
   }
@@ -460,6 +491,9 @@ function startStudy(action) {
     step = study.exam.answers.length;
     label = 'Итоговая проверка A1';
     save();
+  } else if (mode === 'daily') {
+    ids = dailySet(bank, study, done('A1'), undefined, dailyRound++);
+    label = 'Пятёрка дня';
   } else if (mode === 'errors') {
     ids = Object.keys(study.errors);
     label = 'Повторить ошибки';
@@ -479,7 +513,10 @@ function startStudy(action) {
     label = 'Слова на сегодня';
   } else if (mode === 'five') ids = reviewIds(bank, n - 5, n);
   else if (mode === 'half')
-    ids = Array.from({ length: 15 }, (_, i) => reviewIds(bank, i * 5 + (i % 5), i * 5 + (i % 5) + 1)[0]);
+    ids = Array.from(
+      { length: beginner.modules.length },
+      (_, i) => reviewIds(bank, i * 5 + (i % 5), i * 5 + (i % 5) + 1)[0],
+    );
   else if (mode === 'prep')
     ids = beginner.modules.map(({ start }, i) => reviewIds(bank, start + (i % 10), start + (i % 10) + 1)[0]);
   else if (mode === 'module') {
@@ -508,14 +545,24 @@ function recap(lesson, next, already) {
   <p>${escape(lesson.rule.text)}</p><b lang="en">${escape(lesson.rule.examples[0].en)}</b><p>${escape(lesson.rule.examples[0].ru)}</p>
   ${batch ? `<button class="study-button" data-study="five-${end}">Повторить пять уроков</button>` : ''}
   ${batch && end % 10 === 0 ? `<button class="study-button" data-study="module-${lesson.moduleId}">Повторить модуль</button>` : ''}
-  ${next === 75 ? '<button class="study-button" data-study="half">Середина курса · повторить</button>' : ''}
+  ${next === beginner.lessons.length / 2 ? '<button class="study-button" data-study="half">Середина курса · повторить</button>' : ''}
   ${next < 0 ? studyPanel(beginner, state.study, completed) : ''}
  </div>`;
 }
 
 function completeLesson() {
+  if (session.mode === 'free') {
+    practice.mark();
+    render();
+    const lesson = beginner.lessons[session.index];
+    openModal(
+      `<div class="celebration"><img src="./wolf.svg" width="95" alt=""><h2>Тренировка завершена</h2><p>${escape(lesson.title)}</p><p>${escape(lesson.rule.text)}</p><button id="close-modal" class="primary">К практике</button></div>`,
+    );
+    return;
+  }
   const l = getLevel(session.level),
     already = done(l.id).includes(session.index);
+  if (l.modules) practice.mark();
   if (l.modules && state.resume?.index === session.index) delete state.resume;
   if (!already) state.completed[l.id] = [...done(l.id), session.index];
   if (l.modules || !already) save();

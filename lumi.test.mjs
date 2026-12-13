@@ -47,7 +47,7 @@ test('lesson prompts use canonical material for the requested stage and reject i
 });
 test('the browser can fetch every module loaded by the lesson catalog',async t=>{
  const {url}=await fixture(t);
- for(const file of ['app.js','curriculum.js','a1-data.js','a1-scenes.js','a1-sounds.js','a1.js','assessment.js','study-view.js','study.css','course-content.js','legacy-course-content.js','foundations-course-content.js','advanced-course-content.js','lesson.css']){
+ for(const file of ['app.js','curriculum.js','practice.js','practice-core.js','practice-data.js','practice.css','a1-data.js','a1-scenes.js','a1-sounds.js','a1.js','assessment.js','study-view.js','study.css','course-content.js','legacy-course-content.js','foundations-course-content.js','advanced-course-content.js','lesson.css']){
   const response=await fetch(url+'/'+file);
   assert.equal(response.status,200,file);
   assert.match(response.headers.get('Content-Type'),file.endsWith('.css')?/text\/css/:/javascript/);
